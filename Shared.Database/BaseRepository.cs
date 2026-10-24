@@ -56,27 +56,31 @@ public abstract class BaseRepository<TEntity, TDto>
         return entity.Id;
     }
 
-    // WARNING this method does not work, since assignment operators are not allowed in Expression Trees
-    public virtual bool Update(Guid id, params Expression<Func<TDto, object>>[] properties)
+    public virtual bool Update(TDto dto, params Expression<Func<TDto, object>>[] properties)
     {
+        if (dto.Id == Guid.Empty)
+        {
+            throw new ArgumentException("Id cannot be empty");
+        }
+
         var entity = _databaseContext
             .CreateQuery<TEntity>()
-            .FirstOrDefault(x => x.Id == id);
+            .FirstOrDefault(x => x.Id == dto.Id);
         if (entity == null)
             return false;
 
-        if (!_databaseContext.IsAttached(entity))
+        var sourceEntity = Map(dto);
+
+        foreach (var dtoPropertyExpression in properties)
         {
-            _databaseContext.Attach(entity);
+            var entityPropertyExpression = _mapper
+                .MapExpression<Expression<Func<TEntity, object>>>(dtoPropertyExpression);
+            var entityProperty = GetPropertyInfo(entityPropertyExpression);
+            var newValue = entityProperty.GetValue(sourceEntity);
+            entityProperty.SetValue(entity, newValue);
         }
 
-        foreach (var lambda in properties)
-        {
-            var entityExpression = _mapper
-                .MapExpression<Expression<Func<TEntity, object>>>(lambda)
-                .Compile();
-            entityExpression.Invoke(entity);
-        }
+        _databaseContext.UpdateObject(entity);
 
         return !_databaseContext
             .SaveChanges()
@@ -181,5 +185,27 @@ public abstract class BaseRepository<TEntity, TDto>
         return _databaseContext
             .CreateQuery<TEntity>()
             .Where(entityPredicateExpression);
+    }
+
+    private static System.Reflection.PropertyInfo GetPropertyInfo<T>(Expression<Func<T, object>> expression)
+    {
+        Expression body = expression.Body;
+
+        if (body is UnaryExpression { NodeType: ExpressionType.Convert } unaryExpression)
+        {
+            body = unaryExpression.Operand;
+        }
+
+        if (body is not MemberExpression memberExpression || memberExpression.Member is not System.Reflection.PropertyInfo propertyInfo)
+        {
+            throw new ArgumentException("Expression must point to a property", nameof(expression));
+        }
+
+        if (!propertyInfo.CanWrite)
+        {
+            throw new ArgumentException($"Property '{propertyInfo.Name}' is read-only", nameof(expression));
+        }
+
+        return propertyInfo;
     }
 }

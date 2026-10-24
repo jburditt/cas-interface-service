@@ -2,6 +2,7 @@
 global using AutoMapper;
 global using Database;
 global using Model;
+global using Shared.Contract;
 global using Microsoft.AspNetCore.Builder;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
