@@ -13,7 +13,7 @@ env:
 jobs:
   promote-cas-adapter-test:
     runs-on: ubuntu-latest
-    if: github.repository_owner == 'bcgov'
+    if: false
 
     steps:
       - uses: actions/checkout@v4
